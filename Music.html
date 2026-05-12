@@ -1,0 +1,836 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Colorful Vintage Player</title>
+    <style>
+        /* --- 样式部分保持不变，为了节省篇幅已省略，请保留原本的 CSS --- */
+        /* Reset and centering */
+        body { margin: 0; padding: 0; background-color: #f4f4f4; height: 100vh; display: flex; justify-content: center; align-items: center; font-family: Arial, sans-serif; user-select: none; }
+        .player-body { width: 200px; height: 300px; background: linear-gradient(to bottom, #e0e0e0, #cfcfcf); border-radius: 18px; box-shadow: 0 10px 20px rgba(0,0,0,0.2); position: relative; display: flex; flex-direction: column; align-items: center; padding-top: 20px; box-sizing: border-box; }
+        .screen-bezel { width: 170px; height: 110px; background-color: #000; border-radius: 8px; padding: 4px; box-sizing: border-box; margin-bottom: 25px; }
+        .screen-content { width: 100%; height: 100%; background-color: #fff; border-radius: 4px; display: flex; flex-direction: column; padding: 8px; box-sizing: border-box; justify-content: space-between; }
+        .display-area { display: flex; justify-content: space-between; height: 65px; width: 100%; }
+        .cover-art { width: 73px; height: 100%; background-color: #ff00ff; border-radius: 2px; background-size: cover; background-position: center; display: flex; align-items: center; justify-content: center; color: white; font-size: 10px; text-align: center; transition: background-image 0.5s ease; }
+        .song-info { width: 73px; height: 100%; background-color: #ff8000; border-radius: 2px; display: flex; flex-direction: column; color: white; font-size: 8px; text-align: center; padding: 0; box-sizing: border-box; overflow: hidden; position: relative; }
+        .lyrics-container { width: 100%; height: 100%; overflow: hidden; position: relative; }
+        .lyrics-container::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 20px; background: linear-gradient(to bottom, rgba(255, 128, 0, 1), rgba(255, 128, 0, 0)); z-index: 2; pointer-events: none; }
+        .lyrics-container::after { content: ''; position: absolute; bottom: 0; left: 0; right: 0; height: 20px; background: linear-gradient(to top, rgba(255, 128, 0, 1), rgba(255, 128, 0, 0)); z-index: 2; pointer-events: none; }
+        .lyrics-scroll { width: 100%; position: absolute; top: 0; left: 0; transform: translateY(0); transition: transform 0.4s cubic-bezier(0.25, 0.46, 0.45, 0.94); padding: 30px 0; }
+        .lyric-line { min-height: 12px; padding: 2px 4px; opacity: 0.5; color: rgba(255, 255, 255, 0.8); transition: all 0.3s ease; font-size: 8px; line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transform-origin: center center; -webkit-font-smoothing: antialiased; }
+        .lyric-line.active { opacity: 1; font-weight: 900; font-size: 10px; color: #ffffff; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.3); transform: scale(1.05); }
+        .playback-status { display: flex; align-items: center; justify-content: space-between; font-size: 9px; font-weight: bold; color: #000; }
+        .progress-track { flex-grow: 1; height: 4px; background-color: #e0e0e0; margin: 0 5px; border-radius: 2px; position: relative; display: flex; align-items: center; cursor: pointer; }
+        .progress-fill { width: 0%; height: 100%; background-color: #000; border-radius: 2px; pointer-events: none; }
+        .progress-handle { width: 8px; height: 8px; background-color: #000; border-radius: 50%; position: absolute; left: 0%; transform: translateX(-50%); cursor: pointer; pointer-events: none; /* 关键修改：让鼠标事件穿透滑块直接作用于轨道 */ }
+        .click-wheel { width: 120px; height: 120px; background-color: #fff; border-radius: 50%; position: relative; box-shadow: 0 2px 6px rgba(0,0,0,0.15); }
+        .menu-label { position: absolute; top: 15px; width: 100%; text-align: center; color: #bfbfbf; font-size: 11px; font-weight: bold; letter-spacing: 0.5px; }
+        .center-btn { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 45px; height: 45px; background-color: #ff0000; border-radius: 50%; box-shadow: inset 0 2px 4px rgba(0,0,0,0.1); cursor: pointer; transition: transform 0.1s ease; z-index: 10; }
+        .center-btn:active { transform: translate(-50%, -50%) scale(0.95); }
+        .control-icon { position: absolute; top: 50%; transform: translateY(-50%); cursor: pointer; width: 30px; height: 30px; display: flex; align-items: center; justify-content: center; }
+        .prev-btn { left: 10px; } .next-btn { right: 10px; }
+        .icon-blue-prev { display: flex; align-items: center; } .icon-blue-prev::before { content: ''; width: 3px; height: 10px; background-color: #0000ff; margin-right: 1px; border-radius: 1px; } .icon-blue-prev::after { content: ''; width: 0; height: 0; border-top: 6px solid transparent; border-bottom: 6px solid transparent; border-right: 9px solid #0000ff; }
+        .icon-green-next { display: flex; align-items: center; } .icon-green-next::before { content: ''; width: 0; height: 0; border-top: 6px solid transparent; border-bottom: 6px solid transparent; border-left: 9px solid #00ff00; } .icon-green-next::after { content: ''; width: 3px; height: 10px; background-color: #00ff00; margin-left: 1px; border-radius: 1px; }
+        .play-icon, .pause-icon { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 0; height: 0; border-top: 8px solid transparent; border-bottom: 8px solid transparent; border-left: 12px solid white; }
+        .pause-icon { border: none; width: 12px; height: 16px; } .pause-icon::before, .pause-icon::after { content: ''; position: absolute; width: 4px; height: 100%; background-color: white; } .pause-icon::before { left: 0; } .pause-icon::after { right: 0; }
+    </style>
+</head>
+<body>
+
+    <div class="player-body">
+        <div class="screen-bezel">
+            <div class="screen-content">
+                <div class="display-area">
+                    <div class="cover-art" id="coverArt">Music</div>
+                    <div class="song-info">
+                        <div class="lyrics-container" id="lyricsContainer">
+                            <div class="lyrics-scroll" id="lyricsScroll">
+                                <div class="lyric-line">暂无歌词</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="playback-status">
+                    <span id="currentTime">0:00</span>
+                    <div class="progress-track" id="progressTrack">
+                        <div class="progress-fill" id="progressFill"></div>
+                        <div class="progress-handle" id="progressHandle"></div>
+                    </div>
+                    <span id="duration">0:00</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="click-wheel">
+            <div class="menu-label">MUSIC</div>
+            <div class="control-icon prev-btn" id="prevBtn"><div class="icon-blue-prev"></div></div>
+            <div class="control-icon next-btn" id="nextBtn"><div class="icon-green-next"></div></div>
+            <div class="center-btn" id="playBtn"><div class="play-icon" id="playPauseIcon"></div></div>
+        </div>
+    </div>
+
+    <script>
+        
+        // 配置和状态
+        const CONFIG = {
+            coverInterval: 5000,
+            updateInterval: 100,
+            jsonFile: 'music_list.json' // 本地音乐列表JSON文件
+        };
+
+        let state = {
+            audio: new Audio(),
+            video: null, // 当前视频元素引用
+            isPlaying: false,
+            coverIndex: 0,
+            coverTimer: null,
+            progressTimer: null,
+            lyrics: [],
+            currentLyricIndex: -1,
+            coverImages: [],
+            isDragging: false, // 防止拖拽时进度条跳动
+            musicList: [], // 音乐文件列表
+            currentSongIndex: 0, // 当前播放歌曲索引
+            shouldAutoPlayNext: false, // 控制是否自动播放下一首
+            currentSong: {
+                name: '',
+                file: '',
+                coverDir: '',
+                lyricsFile: ''
+            },
+            // 视频音频同步相关状态
+            syncEnabled: true, // 是否启用同步
+            lastSyncTime: 0, // 上次同步时间
+            syncThreshold: 0.1, // 同步阈值（秒）
+            syncDirection: 'video_to_audio' // 同步方向：video_to_audio 或 audio_to_video
+        };
+
+        // DOM 元素缓存
+        const els = {
+            coverArt: document.getElementById('coverArt'),
+            lyricsScroll: document.getElementById('lyricsScroll'),
+            lyricsContainer: document.getElementById('lyricsContainer'),
+            playBtn: document.getElementById('playBtn'),
+            playIcon: document.getElementById('playPauseIcon'),
+            track: document.getElementById('progressTrack'),
+            fill: document.getElementById('progressFill'),
+            handle: document.getElementById('progressHandle'),
+            currTime: document.getElementById('currentTime'),
+            durTime: document.getElementById('duration'),
+        };
+
+        // 初始化
+        async function init() {
+            // 绑定事件
+            els.playBtn.addEventListener('click', togglePlay);
+            
+            // 2. 优化进度条点击与拖拽逻辑
+            els.track.addEventListener('mousedown', startSeek);
+            document.addEventListener('mousemove', movingSeek); // 绑定在 document 上以防拖出范围
+            document.addEventListener('mouseup', endSeek);
+            
+            // 绑定上下首歌曲事件
+            document.getElementById('prevBtn').addEventListener('click', playPrevious);
+            document.getElementById('nextBtn').addEventListener('click', playNext);
+            
+            // 从API获取音乐列表
+            await fetchMusicList();
+            
+            // 加载第一首歌曲
+            if (state.musicList.length > 0) {
+                loadSong(0);
+            }
+        }
+        
+        // 从本地JSON文件获取音乐列表
+        async function fetchMusicList() {
+            console.log('正在获取音乐列表...');
+            try {
+                const response = await fetch(CONFIG.jsonFile, {
+                    cache: 'no-cache' // 禁用缓存，确保每次获取最新内容
+                });
+                if (!response.ok) {
+                    throw new Error(`HTTP错误: ${response.status}`);
+                }
+                const data = await response.json();
+                
+                // 检查是否有新的音乐文件
+                if (JSON.stringify(data.music) !== JSON.stringify(state.musicList)) {
+                    state.musicList = data.music;
+                    console.log('音乐列表已更新:', state.musicList);
+                    
+                    // 如果当前播放的歌曲不存在于新列表中，切换到第一首
+                    const currentSongExists = state.musicList.some(song => 
+                        song.name === state.currentSong.name
+                    );
+                    
+                    if (!currentSongExists && state.musicList.length > 0) {
+                        loadSong(0);
+                    }
+                } else {
+                    console.log('音乐列表无变化');
+                }
+            } catch (error) {
+                console.error('获取音乐列表失败:', error);
+                
+                // 降级方案：使用默认歌曲列表
+                console.log('使用默认音乐列表');
+                state.musicList = [
+                    {
+                        name: '云与彩',
+                        file: 'Music/云与彩.mp3',
+                        coverDir: 'Cover/云与彩',
+                        lyricsFile: 'Lyrics/云与彩.lrc',
+                        hasLyrics: true,
+                        hasCover: true,
+                        covers: [
+                            'Cover/云与彩/01.png',
+                            'Cover/云与彩/02.png',
+                            'Cover/云与彩/03.gif',
+                            'Cover/云与彩/04.png',
+                            'Cover/云与彩/05.gif',
+                            'Cover/云与彩/06.png',
+                            'Cover/云与彩/07.png',
+                            'Cover/云与彩/08.gif',
+                            'Cover/云与彩/09.gif',
+                            'Cover/云与彩/10.gif'
+                        ]
+                    },
+                    {
+                        name: '桥段',
+                        file: 'Music/桥段.mp3',
+                        coverDir: 'Cover/桥段',
+                        lyricsFile: 'Lyrics/桥段.lrc',
+                        hasLyrics: true,
+                        hasCover: true,
+                        covers: [
+                            'Cover/桥段/01.png',
+                            'Cover/桥段/02.png',
+                            'Cover/桥段/03.gif'
+                        ]
+                    }
+                ];
+                
+                // 如果当前播放的歌曲不存在于默认列表中，切换到第一首
+                const currentSongExists = state.musicList.some(song => 
+                    song.name === state.currentSong.name
+                );
+                
+                if (!currentSongExists && state.musicList.length > 0) {
+                    loadSong(0);
+                }
+            }
+        }
+
+        // 加载歌曲
+        function loadSong(index) {
+            if (index < 0 || index >= state.musicList.length) return;
+            
+            console.log('正在加载歌曲:', state.musicList[index]);
+            
+            // 停止当前播放
+            state.audio.pause();
+            state.isPlaying = false;
+            stopCoverShow();
+            clearInterval(state.progressTimer);
+            els.playIcon.className = 'play-icon';
+            
+            // 更新当前歌曲
+            state.currentSongIndex = index;
+            state.currentSong = state.musicList[index];
+            
+            // 重置状态
+            reset();
+            
+            // 设置音频源
+            state.audio.src = state.currentSong.file;
+            state.audio.preload = "auto"; // 预加载音频以实现无缝切换
+            
+            // 音频事件
+            state.audio.onloadedmetadata = () => {
+                if(isFinite(state.audio.duration)) {
+                    els.durTime.textContent = formatTime(state.audio.duration);
+                }
+            };
+            
+            state.audio.oncanplaythrough = () => {
+                // 当音频可以流畅播放时自动开始播放
+                if (state.shouldAutoPlayNext) {
+                    // 确保状态正确
+                    state.isPlaying = true;
+                    startCoverShow();
+                    state.progressTimer = setInterval(updateProgress, CONFIG.updateInterval);
+                    els.playIcon.className = 'pause-icon';
+                    
+                    // 开始播放
+                    const playPromise = state.audio.play();
+                    if (playPromise !== undefined) {
+                        playPromise.catch(error => {
+                            console.error("自动播放失败:", error);
+                            // 如果自动播放失败，重置状态
+                            state.isPlaying = false;
+                            stopCoverShow();
+                            clearInterval(state.progressTimer);
+                            els.playIcon.className = 'play-icon';
+                        });
+                    }
+                    
+                    // 重置自动播放标志
+                    state.shouldAutoPlayNext = false;
+                }
+            };
+            
+            state.audio.onended = () => {
+                // 播放结束后自动播放下一首
+                state.shouldAutoPlayNext = true;
+                playNext();
+            };
+            
+            state.audio.onerror = () => {
+                console.error("音频加载失败，请检查文件路径: " + state.currentSong.file);
+                els.coverArt.textContent = "Error";
+                
+                // 加载失败时尝试播放下一首
+                setTimeout(() => {
+                    state.shouldAutoPlayNext = true;
+                    playNext();
+                }, 1000);
+            };
+            
+            // 加载资源
+            loadCovers();
+            loadLyrics();
+            
+            // 立即显示第一张封面
+            if (state.coverImages.length > 0) {
+                updateCover();
+            }
+        }
+        
+        // 封面逻辑
+        function loadCovers() {
+            console.log('正在加载封面:', state.currentSong.covers);
+            // 直接从当前歌曲对象获取封面列表
+            state.coverImages = state.currentSong.covers || [];
+            
+            // 简单预加载
+            state.coverImages.forEach(src => {
+                if (src.toLowerCase().endsWith('.mp4')) {
+                    console.log(`视频封面已添加: ${src}`);
+                } else {
+                    const img = new Image();
+                    img.src = src;
+                    img.onload = () => console.log(`封面图片已预加载: ${src}`);
+                    img.onerror = (e) => console.error(`封面图片加载失败: ${src}`, e);
+                }
+            });
+            
+            console.log('封面列表:', state.coverImages);
+        }
+
+        function startCoverShow() {
+            // 停止之前的封面切换
+            stopCoverShow();
+            // 只在没有视频元素或封面索引变化时才更新封面
+            if (!state.video || !els.coverArt.querySelector('video')) {
+                updateCover();
+            } else if (state.isPlaying) {
+                // 如果已经有视频元素且正在播放，直接恢复视频播放
+                state.video.play();
+            }
+        }
+
+        function stopCoverShow() {
+            // 清除封面切换定时器
+            clearInterval(state.coverTimer);
+            // 如果有视频元素，暂停视频
+            if (state.video) {
+                state.video.pause();
+            }
+        }
+
+        function updateCover() {
+            if(state.coverImages.length === 0) {
+                els.coverArt.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;">Music</div>';
+                // 清空视频引用
+                state.video = null;
+                return;
+            }
+            
+            const url = state.coverImages[state.coverIndex];
+            
+            if (url.toLowerCase().endsWith('.mp4')) {
+                // 检查当前是否已经有相同的视频元素
+                const existingVideo = els.coverArt.querySelector('video');
+                if (existingVideo && existingVideo.src.endsWith(url)) {
+                    // 如果已经有相同的视频元素，直接复用
+                    state.video = existingVideo;
+                    // 根据当前播放状态更新视频
+                    if (state.isPlaying && existingVideo.paused) {
+                        existingVideo.play().catch(e => console.error('视频播放失败:', e));
+                    } else if (!state.isPlaying && !existingVideo.paused) {
+                        existingVideo.pause();
+                    }
+                    return;
+                }
+                
+                // 处理MP4视频封面：优先完整播放视频
+                els.coverArt.style.backgroundImage = 'none';
+                const videoElement = document.createElement('video');
+                videoElement.src = url;
+                videoElement.muted = true;
+                videoElement.playsinline = true;
+                videoElement.style.width = '100%';
+                videoElement.style.height = '100%';
+                videoElement.style.objectFit = 'cover';
+                videoElement.style.display = 'block';
+                
+                // 关键修复：移除autoplay属性，使用显式play()调用，确保视频能完整播放
+                videoElement.autoplay = false;
+                
+                // 移除循环属性，确保视频完整播放一次
+                videoElement.removeAttribute('loop');
+                
+                // 保存视频初始状态
+                let videoInitialized = false;
+                
+                // 监听视频可播放事件
+                videoElement.oncanplay = () => {
+                    console.log(`视频可播放: ${url}`);
+                    if (state.isPlaying && !videoInitialized) {
+                        videoElement.play().catch(e => console.error('视频自动播放失败:', e));
+                        videoInitialized = true;
+                    }
+                };
+                
+                // 监听视频播放进度更新事件 - 核心同步逻辑
+                videoElement.ontimeupdate = () => {
+                    // 关键修复：拖动进度条时完全停止视频到音频的同步
+                    if (!state.syncEnabled || state.isDragging) return;
+                    
+                    const videoTime = videoElement.currentTime;
+                    const videoDuration = videoElement.duration;
+                    const audioDuration = state.audio.duration;
+                    
+                    // 确保所有时长都是有效的
+                    if (!isFinite(videoDuration) || !isFinite(audioDuration) || audioDuration === 0) return;
+                    
+                    // 计算音频应该同步到的时间
+                    const audioTime = (videoTime / videoDuration) * audioDuration;
+                    
+                    // 只有当时间差超过阈值时才同步，避免频繁操作
+                    if (Math.abs(state.audio.currentTime - audioTime) > state.syncThreshold) {
+                        state.syncDirection = 'video_to_audio';
+                        
+                        // 更新音频时间
+                        state.audio.currentTime = audioTime;
+                        
+                        // 更新时间显示和歌词
+                        els.currTime.textContent = formatTime(audioTime);
+                        syncLyrics(audioTime);
+                        
+                        // 只有当不是拖动状态时才更新进度条UI
+                        if (!state.isDragging) {
+                            const pct = (audioTime / audioDuration) * 100;
+                            updateProgressBarUI(pct);
+                        }
+                    }
+                };
+                
+                // 监听视频播放完成事件
+                videoElement.onended = () => {
+                    console.log(`视频完整播放完成: ${url}`);
+                    // 视频播放完成后，保持最后一帧显示
+                    videoElement.setAttribute('data-played', 'true');
+                    
+                    // 如果音频还没结束，继续播放音频
+                    if (state.isPlaying && state.audio.currentTime < state.audio.duration) {
+                        // 停止视频同步，让音频继续播放
+                        state.syncEnabled = false;
+                    }
+                };
+                
+                // 监听视频错误事件
+                videoElement.onerror = (e) => {
+                    console.error(`视频播放错误: ${url}`, e);
+                    console.error('错误代码:', videoElement.error.code);
+                    console.error('错误信息:', videoElement.error.message);
+                };
+                
+                // 保存视频元素引用到状态
+                state.video = videoElement;
+                
+                // 清空容器并添加新视频元素
+                els.coverArt.innerHTML = '';
+                els.coverArt.appendChild(videoElement);
+                
+                // 显式调用play()，确保视频能开始播放
+                if (state.isPlaying) {
+                    setTimeout(() => {
+                        videoElement.play().catch(e => console.error('视频播放失败:', e));
+                        videoInitialized = true;
+                    }, 100);
+                }
+            } else {
+                // 处理图片封面或非MP4视频
+                els.coverArt.innerHTML = '';
+                els.coverArt.style.backgroundImage = `url('${url}')`;
+                // 清空视频引用
+                state.video = null;
+            }
+        }
+
+        // 歌词逻辑
+        // 加载歌词文件 - 优先使用music_list.json中嵌入的歌词
+        function loadLyrics() {
+            console.log('正在加载歌词:', state.currentSong.lyricsFile);
+            
+            // 方案1：优先使用music_list.json中嵌入的歌词（这是最可靠的方式，不会受到浏览器CORS限制）
+            console.log('尝试从music_list.json中获取歌词...');
+            const currentSongInList = state.musicList.find(song => song.name === state.currentSong.name);
+            
+            if (currentSongInList) {
+                if (currentSongInList.lyrics) {
+                    console.log('从music_list.json中获取到歌词:', currentSongInList.lyrics);
+                    parseLRC(currentSongInList.lyrics);
+                    return;
+                } else {
+                    console.log('当前歌曲在music_list中，但没有歌词内容');
+                }
+            } else {
+                console.log('当前歌曲不在music_list中');
+            }
+            
+            // 方案2：由于浏览器CORS限制，无法直接加载本地文件，直接显示无歌词
+            console.log('由于浏览器CORS限制，无法直接加载本地歌词文件');
+            
+            // 清除当前歌词
+            state.lyrics = [];
+            renderLyrics();
+        }
+        
+        // 从music_list.json中获取歌词（如果有的话）
+        function loadLyricsFromJson() {
+            console.log('正在从music_list.json中获取歌词...');
+            
+            // 检查当前歌曲是否在music_list中
+            const currentSong = state.musicList.find(song => song.name === state.currentSong.name);
+            if (currentSong) {
+                console.log('找到当前歌曲:', currentSong.name);
+                
+                // 如果歌曲对象中包含歌词内容，直接使用
+                if (currentSong.lyrics) {
+                    console.log('从music_list.json中获取到歌词:', currentSong.lyrics);
+                    parseLRC(currentSong.lyrics);
+                    return;
+                }
+            }
+            
+            console.log('从music_list.json中未找到歌词，且所有加载方式均失败');
+            
+            // 清除当前歌词
+            state.lyrics = [];
+            renderLyrics();
+        }
+
+        function parseLRC(text) {
+            console.log('开始解析歌词:', text);
+            const timeReg = /\[(\d{2}):(\d{2})(\.\d{2,3})?\]/g;
+            state.lyrics = [];
+            
+            // 检查文本是否为空
+            if (!text || text.trim() === '') {
+                console.error('歌词文本为空');
+                renderLyrics();
+                return;
+            }
+            
+            const lines = text.split('\n');
+            console.log('歌词行数:', lines.length);
+            
+            lines.forEach((line, index) => {
+                console.log(`解析第 ${index + 1} 行歌词: ${line}`);
+                let match;
+                const times = [];
+                timeReg.lastIndex = 0;
+                
+                // 提取时间标签
+                while ((match = timeReg.exec(line)) !== null) {
+                    const minutes = parseInt(match[1]);
+                    const seconds = parseInt(match[2]);
+                    const milliseconds = parseFloat(match[3] || 0);
+                    const totalSeconds = minutes * 60 + seconds + milliseconds;
+                    times.push(totalSeconds);
+                    console.log(`提取到时间: ${match[0]} -> ${totalSeconds.toFixed(3)}秒`);
+                }
+
+                // 提取歌词内容
+                const content = line.replace(timeReg, '').trim();
+                console.log(`提取到歌词内容: "${content}"`);
+                
+                // 添加到歌词列表
+                if (times.length && content) {
+                    times.forEach(t => {
+                        state.lyrics.push({ time: t, text: content });
+                        console.log(`添加歌词: ${t.toFixed(3)}秒 -> "${content}"`);
+                    });
+                } else if (content) {
+                    console.log(`跳过无时间标签的歌词行: "${content}"`);
+                } else {
+                    console.log(`跳过空行`);
+                }
+            });
+
+            // 按时间排序
+            state.lyrics.sort((a, b) => a.time - b.time);
+            console.log(`歌词解析完成，共 ${state.lyrics.length} 行歌词`);
+            renderLyrics();
+        }
+
+        function renderLyrics() {
+            console.log('开始渲染歌词，共', state.lyrics.length, '行歌词');
+            els.lyricsScroll.innerHTML = '';
+            
+            if (!state.lyrics.length) {
+                console.error('没有可渲染的歌词');
+                els.lyricsScroll.innerHTML = '<div class="lyric-line">暂无歌词</div>';
+                return;
+            }
+            
+            const frag = document.createDocumentFragment();
+            state.lyrics.forEach((l, index) => {
+                console.log(`渲染第 ${index + 1} 行歌词: "${l.text}" (${l.time.toFixed(3)}秒)`);
+                const div = document.createElement('div');
+                div.className = 'lyric-line';
+                div.textContent = l.text;
+                frag.appendChild(div);
+            });
+            
+            els.lyricsScroll.appendChild(frag);
+            console.log('歌词渲染完成');
+        }
+
+        function syncLyrics(time) {
+            let idx = state.lyrics.findIndex(l => l.time > time) - 1;
+            if (idx === -2) idx = state.lyrics.length - 1; 
+            if (idx === -1) idx = 0; 
+
+            if (idx !== state.currentLyricIndex) {
+                state.currentLyricIndex = idx;
+                highlightAndScroll(idx);
+            }
+        }
+
+        function highlightAndScroll(index) {
+            const lines = els.lyricsScroll.children;
+            if (!lines[index]) return;
+
+            Array.from(lines).forEach(l => l.classList.remove('active'));
+            const activeLine = lines[index];
+            activeLine.classList.add('active');
+
+            const halfContainer = els.lyricsContainer.offsetHeight / 2;
+            const lineTop = activeLine.offsetTop;
+            const halfLine = activeLine.offsetHeight / 2;
+            let scrollY = lineTop - halfContainer + halfLine;
+
+            els.lyricsScroll.style.transform = `translateY(-${scrollY}px)`;
+        }
+
+        // 播放控制
+        function togglePlay() {
+            if (state.isPlaying) {
+                // 暂停音频
+                state.audio.pause();
+                state.isPlaying = false;
+                stopCoverShow();
+                clearInterval(state.progressTimer);
+                els.playIcon.className = 'play-icon';
+                
+                // 同步暂停视频
+                if (state.video) {
+                    state.video.pause();
+                }
+            } else {
+                const playPromise = state.audio.play();
+                if (playPromise !== undefined) {
+                    playPromise.then(() => {
+                        state.isPlaying = true;
+                        startCoverShow();
+                        state.progressTimer = setInterval(updateProgress, CONFIG.updateInterval);
+                        els.playIcon.className = 'pause-icon';
+                        
+                        // 同步播放视频（确保视频处于正确状态）
+                        if (state.video) {
+                            // 确保视频处于播放状态
+                            if (state.video.paused) {
+                                state.video.play();
+                            }
+                        }
+                    }).catch(error => {
+                        console.error("播放失败:", error);
+                        // 可能是文件路径错误
+                    });
+                }
+            }
+        }
+
+        function updateProgress() {
+            // 如果正在拖拽，不自动更新进度条，防止跳动
+            if (state.isDragging) return;
+
+            const t = state.audio.currentTime;
+            const d = state.audio.duration;
+            
+            if (!isFinite(d) || d === 0) return;
+
+            const pct = (t / d) * 100;
+            updateProgressBarUI(pct);
+            els.currTime.textContent = formatTime(t);
+            syncLyrics(t);
+            
+            // 移除视频进度同步逻辑，让视频按照自己的节奏完整播放
+            // 这是解决视频无法完整播放的关键修复
+        }
+
+        function updateProgressBarUI(percent) {
+            els.fill.style.width = `${percent}%`;
+            els.handle.style.left = `${percent}%`;
+        }
+
+        // --- 改进的进度条控制 ---
+        function startSeek(e) {
+            state.isDragging = true;
+            handleSeek(e); // 立即跳转一次
+        }
+
+        function movingSeek(e) {
+            if (state.isDragging) {
+                handleSeek(e);
+            }
+        }
+
+        function endSeek(e) {
+            if (state.isDragging) {
+                state.isDragging = false;
+                // 不需要额外操作，Audio已经在handleSeek里被设置了时间
+            }
+        }
+
+        function handleSeek(e) {
+            const audioDuration = state.audio.duration;
+            // 只有当获取到有效时长时才允许拖动
+            if (!isFinite(audioDuration)) return;
+
+            const rect = els.track.getBoundingClientRect();
+            // 计算点击位置在进度条中的比例 (0 到 1)
+            let pct = (e.clientX - rect.left) / rect.width;
+            
+            // 限制范围在 0 到 1 之间
+            pct = Math.max(0, Math.min(1, pct));
+
+            // 更新 UI - 直接更新进度条，不依赖定时器
+            updateProgressBarUI(pct * 100);
+            
+            // 更新音频时间
+            const newAudioTime = pct * audioDuration;
+            state.audio.currentTime = newAudioTime;
+            
+            // 更新时间显示和歌词
+            els.currTime.textContent = formatTime(newAudioTime);
+            syncLyrics(newAudioTime);
+            
+            // 同步更新视频时间 - 仅在视频元素有效且duration有效时执行
+            if (state.video && state.video.readyState > 0) {
+                const videoDuration = state.video.duration;
+                if (isFinite(videoDuration) && videoDuration > 0) {
+                    try {
+                        // 计算视频应该同步到的时间
+                        const newVideoTime = pct * videoDuration;
+                        // 设置视频时间
+                        state.video.currentTime = newVideoTime;
+                        // 记录同步方向
+                        state.syncDirection = 'audio_to_video';
+                    } catch (error) {
+                        console.error('更新视频时间失败:', error);
+                        // 视频时间更新失败不会影响进度条拖动
+                    }
+                }
+            }
+        }
+
+        function reset() {
+            state.isPlaying = false;
+            stopCoverShow();
+            clearInterval(state.progressTimer);
+            els.playIcon.className = 'play-icon';
+            updateProgressBarUI(0);
+            els.currTime.textContent = '0:00';
+            els.lyricsScroll.style.transform = 'translateY(0)';
+            state.currentLyricIndex = -1;
+            Array.from(els.lyricsScroll.children).forEach(l => l.classList.remove('active'));
+            state.coverIndex = 0;
+            
+            // 重置同步状态
+            state.syncEnabled = true;
+            state.syncDirection = 'video_to_audio';
+            state.lastSyncTime = 0;
+            
+            // 重置视频元素
+            if (state.video) {
+                state.video.pause();
+                state.video.currentTime = 0;
+                state.video = null;
+            }
+            
+            els.coverArt.style.backgroundImage = 'none';
+            els.coverArt.textContent = 'Music';
+        }
+
+        function formatTime(s) {
+            if (!isFinite(s)) return "0:00";
+            const m = Math.floor(s / 60);
+            const sec = Math.floor(s % 60);
+            return `${m}:${sec.toString().padStart(2, '0')}`;
+        }
+
+        // 播放上一首
+        function playPrevious() {
+            let newIndex = state.currentSongIndex - 1;
+            if (newIndex < 0) {
+                newIndex = state.musicList.length - 1; // 循环到最后一首
+            }
+            state.shouldAutoPlayNext = true; // 手动切换时自动播放
+            loadSong(newIndex);
+        }
+        
+        // 播放下一首
+        function playNext() {
+            let newIndex = state.currentSongIndex + 1;
+            if (newIndex >= state.musicList.length) {
+                newIndex = 0; // 循环到第一首
+            }
+            state.shouldAutoPlayNext = true; // 手动切换时自动播放
+            loadSong(newIndex);
+        }
+        
+        // 页面加载完成后初始化
+        window.addEventListener('DOMContentLoaded', init);
+        
+        // 页面可见时刷新音乐列表（检测新增文件）
+        document.addEventListener('visibilitychange', async () => {
+            if (!document.hidden) {
+                await fetchMusicList();
+                console.log('页面可见，已刷新音乐列表');
+            }
+        });
+        
+        // 定期检查音乐列表更新（每30秒）
+        setInterval(async () => {
+            await fetchMusicList();
+        }, 30000);
+    </script>
+</body>
+</html>
